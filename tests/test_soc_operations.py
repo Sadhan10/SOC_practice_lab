@@ -237,6 +237,10 @@ class OperationsTests(unittest.TestCase):
         self.assertNotIn(b"100%", other.get("/soc/assessment").data)
 
     def test_html_escaping_and_sql_parameters_preserve_literal_user_text(self):
+        with self.app.app_context():
+            db = get_db()
+            db.execute("INSERT INTO users(username,password,role) VALUES ('sql-sentinel', 'fixture', 'student')")
+            db.commit()
         payload = '<script>alert("xss")</script>\'; DROP TABLE users; --'
         triage = self.triage_data()
         triage["findings"] = payload
@@ -250,7 +254,7 @@ class OperationsTests(unittest.TestCase):
             self.assertNotIn(b'<script>alert', html)
             self.assertIn(b'&lt;script&gt;', html)
         with self.app.app_context():
-            self.assertGreater(get_db().execute("SELECT COUNT(*) FROM users").fetchone()[0], 0)
+            self.assertEqual(get_db().execute("SELECT username FROM users").fetchone()[0], "sql-sentinel")
         self.assertEqual(json.loads(self.saved_report()["report_json"])["incident_summary"], payload)
 
     def test_overlong_and_incomplete_reports_preserve_last_saved_record(self):

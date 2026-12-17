@@ -1,18 +1,10 @@
-from werkzeug.security import (
-    check_password_hash,
-    generate_password_hash,
-)
+from werkzeug.security import check_password_hash
 
 from database import get_db
 from level_config import (
     LEVELS,
     get_all_cases,
     get_level_cases,
-)
-
-
-DEFAULT_USERS = (
-    ("analyst", "Analyst@123", "student"),
 )
 
 
@@ -54,18 +46,11 @@ def verify_user_password(user, password):
 
 
 def create_default_users():
-    db = get_db()
-    for username, password, role in DEFAULT_USERS:
-        existing = db.execute(
-            "SELECT id FROM users WHERE username = ?", (username,),
-        ).fetchone()
-        if existing:
-            continue
-        db.execute(
-            "INSERT INTO users (username, password, role) VALUES (?, ?, ?)",
-            (username, generate_password_hash(password), role),
-        )
-    db.commit()
+    """Legacy startup compatibility; accounts must be explicitly provisioned or registered.
+
+    Never create users with default credentials.
+    """
+    return None
 
 
 def get_progress(username):

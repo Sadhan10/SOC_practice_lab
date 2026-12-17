@@ -40,8 +40,9 @@ def run_browser(executable=None, screenshot=None):
         app = create_app(config)
         with app.app_context():
             db = get_db()
-            db.execute("INSERT INTO users(username,password,role) VALUES (?,?,?)",
-                       ("browser_other", generate_password_hash(password), "student"))
+            db.executemany("INSERT INTO users(username,password,role) VALUES (?,?,?)",
+                           [(name, generate_password_hash(password), "student")
+                            for name in ("analyst", "browser_other")])
             db.commit()
         server = None
         thread = None
@@ -76,7 +77,7 @@ def run_browser(executable=None, screenshot=None):
                     tab.locator('[name="password"]').fill(secret)
                     tab.locator('button[type="submit"]').click()
                     tab.wait_for_url("**/levels")
-                login(page, "analyst", "Analyst@123")
+                login(page, "analyst", password)
                 page.goto(base + "/soc/dashboard")
                 expect(page.get_by_role("heading", name="Security Operations Center", exact=True)).to_be_visible()
                 for number in range(1, 5):
@@ -201,7 +202,7 @@ def run_browser(executable=None, screenshot=None):
                 page.wait_for_url("**/login")
                 page.goto(base + result_path)
                 page.wait_for_url("**/login")
-                login(page, "analyst", "Analyst@123")
+                login(page, "analyst", password)
                 page.goto(base + result_path)
                 expect(page.locator("body")).to_contain_text("74/100")
                 page.goto(base + "/soc/assessment/BF-H-005")

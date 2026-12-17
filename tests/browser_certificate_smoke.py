@@ -20,6 +20,7 @@ def run(executable=None, soffice=None, output_directory=None, eligibility_only=F
     from playwright.sync_api import sync_playwright, expect
     from pypdf import PdfReader
     from werkzeug.serving import WSGIRequestHandler, make_server
+    from werkzeug.security import generate_password_hash
     from app import create_app
     from database import get_db
     from routes.final_soc_challenge import QUESTIONS
@@ -45,6 +46,9 @@ def run(executable=None, soffice=None, output_directory=None, eligibility_only=F
         password = secrets.token_urlsafe(24)
         with app.app_context():
             db = get_db()
+            db.execute("INSERT INTO users(username,password,role) VALUES (?, ?, 'student')",
+                       ("analyst", generate_password_hash(secrets.token_urlsafe(24))))
+            db.commit()
             mark_completed("analyst", "BF-2026-001")
             original_progress = [tuple(row) for row in db.execute("SELECT * FROM progress ORDER BY id")]
             original_user = tuple(db.execute("SELECT * FROM users WHERE username='analyst'").fetchone())

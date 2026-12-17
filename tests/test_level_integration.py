@@ -4,6 +4,7 @@ import re
 import shutil
 import tempfile
 import unittest
+from werkzeug.security import generate_password_hash
 
 import soc_features as soc_features_module
 from app import create_app
@@ -146,14 +147,22 @@ class LevelIntegrationTests(unittest.TestCase):
                     case_id,
                 )
 
-    def test_passwords_require_hashes_and_default_user_creation_is_idempotent(self):
+    def test_passwords_require_hashes_and_legacy_startup_does_not_create_users(self):
         from models import create_default_users
         with self.app.app_context():
+            self.assertIsNone(get_user("analyst"))
+            create_default_users()
+            self.assertIsNone(get_user("analyst"))
+            password = "Explicitly provisioned test passphrase"
+            db = get_db()
+            db.execute("INSERT INTO users(username,password,role) VALUES (?, ?, 'student')",
+                       ("analyst", generate_password_hash(password)))
+            db.commit()
             user = get_user("analyst")
             original_hash = user["password"]
-            self.assertTrue(verify_user_password(user, "Analyst@123"))
+            self.assertTrue(verify_user_password(user, password))
             self.assertFalse(verify_user_password(user, "wrong-password"))
-            self.assertFalse(verify_user_password({"password": "Analyst@123"}, "Analyst@123"))
+            self.assertFalse(verify_user_password({"password": password}, password))
             self.assertFalse(verify_user_password({"password": "scrypt:invalid"}, "anything"))
             create_default_users()
             self.assertEqual(get_user("analyst")["password"], original_hash)

@@ -30,6 +30,12 @@ class StudentRegistrationTests(unittest.TestCase):
         }
         self.app = create_app(self.config)
         self.addCleanup(self.close_logging)
+        self.legacy_password = "Explicit legacy fixture passphrase"
+        with self.app.app_context():
+            db = get_db()
+            db.execute("INSERT INTO users(username,password,role) VALUES (?, ?, 'student')",
+                       ("analyst", generate_password_hash(self.legacy_password)))
+            db.commit()
         self.client = self.app.test_client()
         self.password = "A private student password 123!"
 
@@ -163,7 +169,7 @@ class StudentRegistrationTests(unittest.TestCase):
         self.assertEqual(self.register(username="analyst").status_code, 400)
         self.assertEqual(self.rows("users"), original)
         self.assertEqual(self.rows("student_profiles"), [])
-        self.assertEqual(self.login("analyst", password="Analyst@123").status_code, 302)
+        self.assertEqual(self.login("analyst", password=self.legacy_password).status_code, 302)
         self.assertIn(b"Profile Not Available", self.client.get("/profile").data)
 
     def test_username_name_and_password_validation(self):
@@ -323,7 +329,7 @@ class StudentRegistrationTests(unittest.TestCase):
         for table, records in before.items():
             self.assertEqual(self.rows(table), records)
         client = recreated.test_client()
-        self.assertEqual(self.login("analyst", client, password="Analyst@123").status_code, 200)
+        self.assertEqual(self.login("analyst", client, password=self.legacy_password).status_code, 200)
         self.assertEqual(self.login("analyst", client, password=rotated_password).status_code, 302)
         self.assertEqual(self.login().status_code, 302)
 

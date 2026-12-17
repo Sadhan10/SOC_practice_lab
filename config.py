@@ -67,6 +67,16 @@ class Config:
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = (
+        os.environ.get("BLACK_FALCON_HTTPS", "0") == "1"
+    )
+    TRUSTED_HOSTS = [
+        host.strip()
+        for host in os.environ.get(
+            "BLACK_FALCON_TRUSTED_HOSTS", "localhost,127.0.0.1",
+        ).split(",")
+        if host.strip()
+    ]
     PERMANENT_SESSION_LIFETIME = timedelta(
         hours=8
     )

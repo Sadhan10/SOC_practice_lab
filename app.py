@@ -66,6 +66,15 @@ def configure_logging(app):
 def create_app(test_config=None):
     app = Flask(__name__)
 
+    @app.after_request
+    def security_headers(response):
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        if session.get("logged_in") is True:
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     app.config.from_object(Config)
 
     if test_config:

@@ -13,13 +13,15 @@ sudo useradd --system \
   blackfalcon
 
 sudo mkdir -p /var/lib/black-falcon
-sudo cp /var/www/black_falcon/private/solutions.json \
+sudo cp /secure/instructor-staging/solutions.json \
   /var/lib/black-falcon/solutions.json
 sudo chown blackfalcon:blackfalcon \
   /var/lib/black-falcon/solutions.json
 sudo chmod 600 /var/lib/black-falcon/solutions.json
-sudo rm -rf /var/www/black_falcon/private
 ```
+
+Supply `/secure/instructor-staging/solutions.json` from instructor-controlled
+storage. The public student build deliberately excludes this file.
 
 ## Application permissions
 
@@ -70,6 +72,14 @@ sudo chown root:blackfalcon /etc/black-falcon.env
 sudo chmod 640 /etc/black-falcon.env
 ```
 
+Set `BLACK_FALCON_TRUSTED_HOSTS` to the comma-separated approved hostnames or
+IP addresses used by browsers. The default accepts only `localhost` and
+`127.0.0.1`; an unapproved Host header receives HTTP 400. Behind HTTPS, set
+`BLACK_FALCON_HTTPS=1` to mark session cookies Secure. Keep it `0` for ordinary
+HTTP training access, where Secure cookies would prevent working sessions.
+HttpOnly and SameSite=Lax cookies, baseline response headers, and private,
+no-store caching for authenticated responses are enabled by default.
+
 To enable individual student registration during local training, set
 `BLACK_FALCON_REGISTRATION_ENABLED=1` in that protected environment file before
 restarting the service. Unset or `0` disables self-registration with HTTP 503.
@@ -83,7 +93,9 @@ The `student_profiles` (including the optional `usn` migration) and
 passwords and learner records are preserved. New assessment certificates require
 a student profile; old issued PDFs remain downloadable. See
 [STUDENT_ACCOUNTS.md](../STUDENT_ACCOUNTS.md) for identity and attempt-limit rules
-and remaining shared-account provisioning work.
+and instructor provisioning instructions. Startup never creates a default
+account. After initialization, use `python3 provision_instructor.py` against
+the intended database to create an instructor login with a chosen password.
 
 Validate the installed application after the protected store and environment
 file are in place:

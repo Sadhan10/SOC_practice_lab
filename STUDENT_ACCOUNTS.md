@@ -53,6 +53,24 @@ hyphens or forward slashes, beginning with a letter or digit. Omitted and blank
 USNs are stored as SQL NULL. Startup adds `usn` to existing profiles without
 replacing records, constraints, or certificate identity locks.
 
+## Provision an instructor
+
+Startup and `seed.py` initialize the database without creating any accounts.
+Existing accounts and progress remain unchanged. After starting Black Falcon
+once, stop it and run this in a separate PowerShell terminal:
+
+```powershell
+.venv\Scripts\python.exe provision_instructor.py
+```
+
+Use `--database "PATH_TO_EXISTING_DATABASE"` and `--username teacher.one` to
+select another database or username. Password and confirmation are entered
+with hidden prompts, follow the same 15 to 128 character password rules as
+registration, and are stored only as a hash. The utility refuses existing
+usernames, including case variants; it cannot reset passwords or change roles.
+The account receives the `instructor` role, which grants no additional route
+permissions. An instructor dashboard would need explicit authorization checks.
+
 ## Profile and certificate rules
 
 The authenticated `/profile` page shows only the current student's username,
@@ -145,12 +163,11 @@ issue PDFs. See `reports/student_registration_validation_2026-11-09.json`.
 
 ## Remaining release work
 
-The existing training `analyst` account and its provisioning behavior are
-retained for compatibility. It receives no student profile automatically and
-cannot issue a new personalized assessment certificate without one. Do not
-assign a shared account a student's profile. Replace known training-account
-provisioning with instructor-controlled provisioning before distributing the
-OVA; do not overwrite existing learners' passwords during that work. Instructor
+Existing legacy accounts receive no student profile automatically and cannot
+issue a new personalized assessment certificate without one. Do not assign a
+shared account a student's profile. Startup no longer provisions the shared
+training account. Use a separate, clean database for the student image; never
+copy Windows test accounts, profiles or progress into the OVA. Instructor
 name-correction tools, Ubuntu rendering/deployment validation, issuing-authority
 approval and the existing BF-H-005 timestamp review remain release tasks.
 
@@ -177,8 +194,37 @@ password hash, using a random credential, and displays the new password after
 the transaction commits. Store it privately and avoid terminal transcripts.
 Other students, roles, profiles, progress and certificates are preserved.
 
-Default-account provisioning skips existing accounts, so subsequent startup
-does not restore the known password after rotation. Removing development
-credential hints and completing instructor-controlled provisioning remain
-release checks. The sample PDF and template verification commands are in
-[CERTIFICATES.md](CERTIFICATES.md).
+Startup never creates accounts or restores previous passwords. The legacy
+rotation utility remains available only for an existing analyst account;
+new instructor accounts use `provision_instructor.py`. The sample PDF and
+template verification commands are in [CERTIFICATES.md](CERTIFICATES.md).
+
+## Clean student packaging
+
+From the project root, build and scan an isolated release directory:
+
+```powershell
+.venv\Scripts\python.exe prepare_student_build.py --output black_falcon_student_build
+.venv\Scripts\python.exe audit_release_security.py black_falcon_student_build
+```
+
+Without `--output`, packaging retains its sibling-directory default,
+`..\black_falcon_student_build`. A build output must be a dedicated folder
+named `black_falcon_student_build`, `student_build` or `deployment_build`;
+packaging replaces that folder. It excludes private grading files, reports,
+exports, environment files, databases, archives and key files, and rejects
+symbolic links and Windows junctions. Evidence logs and the certificate DOCX
+template are retained. The standalone scanner returns a nonzero exit code
+for findings, missing builds or unreadable files. It does not print secrets
+and is not a comprehensive secret scanner or assessment-rubric auditor.
+
+Provision the protected solution store separately at the configured runtime
+location before testing flag validation. The final assessment answer mappings
+still exist in Python source; separating that rubric and rotating previously
+published questions remain required for a controlled examination. Keys inside
+a student-controlled OVA remain accessible to its administrator.
+
+Ignoring and untracking files does not remove their earlier Git revisions.
+Published-history cleanup requires a private backup and a reviewed fresh
+mirror before any force push. Rotate exposed credentials separately and use
+GitHub secret scanning in addition to reviewing the generated build.
