@@ -13,6 +13,7 @@ from pypdf import PdfWriter
 from app import create_app
 from certificate_generator import CertificateGenerationError
 from database import get_db
+from level_config import get_all_cases
 from routes.final_soc_challenge import CASE_ID, QUESTIONS
 from routes.soc_certificates import DRAFT_KEY, initialize_certificates
 
@@ -45,6 +46,7 @@ class CertificateTests(unittest.TestCase):
         self.create_profile()
         self.client = self.app.test_client()
         self.login(self.client)
+        self.complete_mission(self.client, "analyst")
         self.pdf = sample_pdf()
         self.converter = patch("routes.soc_certificates.generate_certificate_pdf", return_value=self.pdf)
         self.generate = self.converter.start()
@@ -57,6 +59,21 @@ class CertificateTests(unittest.TestCase):
             db.execute("INSERT INTO student_profiles(username,full_name,created_at) VALUES (?, ?, '2026-11-07')",
                        (username, full_name))
             db.commit()
+
+    def complete_cases(self, username):
+        with self.app.app_context():
+            db = get_db()
+            db.executemany("""
+                INSERT INTO progress (username, investigation_id, findings_validated, completed)
+                VALUES (?, ?, 1, 1)
+                ON CONFLICT(username, investigation_id)
+                DO UPDATE SET findings_validated=1, completed=1
+            """, [(username, case_id) for case_id in get_all_cases()])
+            db.commit()
+
+    def complete_mission(self, client, username):
+        self.complete_cases(username)
+        self.assertEqual(client.post("/soc/report").status_code, 302)
 
     def close_logging(self):
         for handler in list(self.app.logger.handlers):
@@ -217,11 +234,90 @@ class CertificateTests(unittest.TestCase):
         self.assertEqual(other.get(PAGE + "/download?username=analyst").status_code, 404)
         self.attempt(100, username="other")
         self.create_profile("other", "Other Student")
+        self.complete_mission(other, "other")
         self.preview("Other Student", client=other)
         self.assertEqual(self.issue(other).status_code, 302)
         rows = self.rows()
         self.assertEqual(len(rows), 2)
         self.assertNotEqual(rows[0]["certificate_id"], rows[1]["certificate_id"])
+
+    def test_certificate_requires_full_ctf_completion(self):
+        self.attempt(100)
+        with self.app.app_context():
+            db = get_db()
+            db.execute("DELETE FROM progress WHERE username=? AND investigation_id=?",
+                       ("analyst", "BF-2026-001"))
+            db.commit()
+        self.assertEqual(self.preview().status_code, 403)
+        self.generate.assert_not_called()
+        self.complete_cases("analyst")
+        self.assertEqual(self.preview().status_code, 200)
+
+    def test_certificate_requires_personal_report(self):
+        self.attempt(100)
+        self.client.post("/soc/reset-features")
+        self.complete_cases("analyst")
+        other = self.app.test_client()
+        self.login(other, "other")
+        self.complete_mission(other, "other")
+        self.assertEqual(self.preview().status_code, 403)
+        self.generate.assert_not_called()
+        self.complete_mission(self.client, "analyst")
+        self.assertEqual(self.preview().status_code, 200)
+
+    def test_progress_revoked_after_preview_prevents_conversion(self):
+        self.attempt(100)
+        self.preview()
+        with self.app.app_context():
+            db = get_db()
+            db.execute("DELETE FROM progress WHERE username='analyst'")
+            db.commit()
+        self.assertEqual(self.issue().status_code, 403)
+        self.generate.assert_not_called()
+        self.assertEqual(self.rows(), [])
+
+    def test_reset_during_conversion_prevents_issuance(self):
+        self.attempt(100)
+        self.preview()
+        reset_client = self.app.test_client()
+        self.login(reset_client)
+
+        def reset_during_conversion(**kwargs):
+            self.assertEqual(reset_client.post("/soc/reset-features").status_code, 302)
+            return self.pdf
+
+        self.generate.side_effect = reset_during_conversion
+        self.assertEqual(self.issue().status_code, 403)
+        self.assertEqual(self.rows(), [])
+        with self.client.session_transaction() as state:
+            self.assertNotIn(DRAFT_KEY, state)
+        with self.app.app_context():
+            self.assertEqual(get_db().execute("SELECT name_locked FROM student_profiles").fetchone()[0], 0)
+
+    def test_report_revoked_during_conversion_prevents_issuance(self):
+        from soc_features import get_feature_db
+
+        self.attempt(100)
+        self.preview()
+
+        def revoke_report(**kwargs):
+            with get_feature_db() as db:
+                db.execute("UPDATE report_submissions SET submitted=0, submitted_at=NULL WHERE id=1")
+            return self.pdf
+
+        self.generate.side_effect = revoke_report
+        self.assertEqual(self.issue().status_code, 403)
+        self.assertEqual(self.rows(), [])
+
+    def test_issued_pdf_remains_available_after_workspace_and_progress_reset(self):
+        self.attempt(70)
+        self.preview()
+        self.assertEqual(self.issue().status_code, 302)
+        original = self.rows()
+        self.assertEqual(self.client.post("/soc/reset-features").status_code, 302)
+        self.assertIn(b"Certificate Issued", self.client.get(PAGE).data)
+        self.assertEqual(self.client.get(PAGE + "/download").data, self.pdf)
+        self.assertEqual(self.rows(), original)
 
     def test_conversion_failure_does_not_issue_and_can_be_retried(self):
         self.attempt()

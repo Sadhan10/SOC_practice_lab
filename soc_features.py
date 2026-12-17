@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import mimetypes
 import os
@@ -15,6 +16,7 @@ from flask import (
     Blueprint,
     abort,
     current_app,
+    has_request_context,
     jsonify,
     redirect,
     render_template,
@@ -491,10 +493,24 @@ def feature_database_path() -> str:
     )
 
 
+def student_feature_database_path() -> str:
+    """Select an authenticated student's workspace, preserving the shared database."""
+    base = Path(feature_database_path())
+    if not has_request_context() or session.get("logged_in") is not True:
+        return str(base)
+    username = session.get("username")
+    if not isinstance(username, str) or not username.strip():
+        return str(base)
+    folder = base.parent / (base.stem + "_students")
+    folder.mkdir(parents=True, exist_ok=True)
+    identity = hashlib.sha256(username.strip().lower().encode("utf-8")).hexdigest()
+    return str(folder / (identity + ".sqlite3"))
+
+
 @contextmanager
 def get_feature_db() -> Iterator[sqlite3.Connection]:
     connection = sqlite3.connect(
-        feature_database_path()
+        student_feature_database_path()
     )
 
     connection.row_factory = sqlite3.Row
@@ -593,19 +609,11 @@ def initialise_soc_features() -> None:
 
 
 def user_is_logged_in() -> bool:
-    """
-    Supports common session keys.
-
-    Add your own login session key here if your project uses a
-    different key.
-    """
-
-    return bool(
-        session.get("logged_in")
-        or session.get("analyst_logged_in")
-        or session.get("user_id")
-        or session.get("username")
-        or session.get("analyst")
+    username = session.get("username")
+    return (
+        session.get("logged_in") is True
+        and isinstance(username, str)
+        and bool(username.strip())
     )
 
 
@@ -724,6 +732,9 @@ def set_case_completed_in_session(
 def record_incorrect_attempt(
     case_id: str,
 ) -> None:
+    # Flag submission belongs to another blueprint and may be the student's
+    # first workspace operation, before our before_request initializer runs.
+    initialise_soc_features()
     case_id = normalise_case_id(
         case_id
     )
@@ -887,6 +898,8 @@ def get_ioc_count() -> int:
 
 
 def get_report_status() -> bool:
+    # Certificate and dashboard routes also call this outside our blueprint.
+    initialise_soc_features()
     with get_feature_db() as connection:
         row = connection.execute(
             """
@@ -897,7 +910,7 @@ def get_report_status() -> bool:
         ).fetchone()
 
     return bool(
-        row["submitted"]
+        row is not None and row["submitted"]
     )
 
 
@@ -1582,7 +1595,7 @@ def dashboard():
     "/level-completed/<level_name>"
 )
 def level_completed(level_name):
-    if not session.get("logged_in"):
+    if not user_is_logged_in():
         return redirect(
             url_for("auth.login")
         )

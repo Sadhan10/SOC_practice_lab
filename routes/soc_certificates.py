@@ -16,6 +16,8 @@ from certificate_generator import (
     validate_certificate_pdf,
 )
 from database import get_db
+from models import get_overall_progress
+from soc_features import get_report_status
 from routes.final_soc_challenge import CASE_ID
 from routes.soc_operations import analyst_required, csrf_token, validate_csrf
 from routes.student_registration import student_profile, valid_full_name
@@ -67,12 +69,17 @@ def existing_certificate(include_pdf=False):
 
 
 def qualifying_attempt(attempt_id=None):
+    username = session["username"]
+    if not get_overall_progress(username)["is_complete"]:
+        return None
+    if not get_report_status():
+        return None
     query = """
         SELECT id, score, percentage, submitted_at FROM final_soc_attempts
         WHERE username = ? AND case_id = ? AND passed = 1
             AND score >= ? AND percentage >= ?
     """
-    parameters = [session["username"], CASE_ID, PASS_SCORE, PASS_SCORE]
+    parameters = [username, CASE_ID, PASS_SCORE, PASS_SCORE]
     if attempt_id is not None:
         query += " AND id = ?"
         parameters.append(attempt_id)
@@ -163,6 +170,13 @@ def issue_certificate():
             preview=dict(draft, score=attempt["score"]), status=503,
             error="Certificate generation is temporarily unavailable. Your certificate has not been issued. Please try again later.",
         )
+
+    # A reset during conversion must revoke eligibility for new issuance.
+    updated_attempt = qualifying_attempt(draft["attempt_id"])
+    if (updated_attempt is None or updated_attempt["score"] != attempt["score"]
+            or updated_attempt["percentage"] != attempt["percentage"]):
+        session.pop(DRAFT_KEY, None)
+        abort(403)
 
     db = get_db()
     # Conversion can be slow. Recheck the exact previewed attempt at insertion

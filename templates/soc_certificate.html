@@ -8,7 +8,13 @@
         <div>
             <p class="soc-eyebrow">OPERATION BLACK FALCON / CERTIFICATION</p>
             <h1>Certificate of Completion</h1>
-            <p>Receive your personalized certificate after passing the Final SOC Assessment with at least 70%.</p>
+            <p>
+                Complete all 15 SOC investigations,
+                submit your executive incident report,
+                and score at least 70% in the
+                Final SOC Assessment to receive your
+                personalized Certificate of Completion.
+            </p>
         </div>
     </section>
 
@@ -77,7 +83,13 @@
     {% else %}
     <section class="soc-panel siem-panel">
         <h2>Certificate Locked</h2>
-        <p>You must pass the Final SOC Assessment with at least 70% to receive your Certificate of Completion.</p>
+        <p>
+            Your certificate is currently locked.
+            To become eligible, complete all 15
+            CTF investigations, submit your
+            executive report, and achieve a minimum
+            score of 70% in the Final SOC Assessment.
+        </p>
         <a href="{{ url_for('final_soc.challenge') }}">Open Final SOC Assessment</a>
     </section>
     {% endif %}
