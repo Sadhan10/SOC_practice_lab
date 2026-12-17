@@ -65,6 +65,10 @@ def configure_logging(app):
 
 def create_app(test_config=None):
     app = Flask(__name__)
+    app.config.from_object(Config)
+
+    if test_config:
+        app.config.update(test_config)
 
     @app.after_request
     def security_headers(response):
@@ -74,11 +78,6 @@ def create_app(test_config=None):
         if session.get("logged_in") is True:
             response.headers["Cache-Control"] = "private, no-store"
         return response
-
-    app.config.from_object(Config)
-
-    if test_config:
-        app.config.update(test_config)
 
     if not app.config.get("SECRET_KEY"):
         raise RuntimeError(
