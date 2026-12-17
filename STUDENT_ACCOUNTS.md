@@ -79,10 +79,13 @@ name. It has no editing route. USN is not added to certificates.
 Name corrections require an instructor process, which is a future milestone.
 The registered full name is self-declared and is not verified legal identity.
 
-New certificates at `/soc/final/certificate` use the profile's name. Form fields
+New certificates at `/soc/final/certificate` require all 15 completed CTF cases,
+the student's submitted executive report, and a saved passing final assessment
+of at least 70/100 and 70 percent. They use the profile's name. Form fields
 cannot override that name, account ownership, saved score, ID or date. The
 existing preview and explicit issuance confirmation remain. Issuance rechecks
-the exact profile name and qualifying attempt before and after conversion,
+case completion, personal report status, the exact profile name and qualifying
+attempt before and after conversion,
 then saves the PDF and locks the profile identity in a single transaction.
 A SQLite trigger prevents changing a locked profile's name or username or
 clearing its lock. There is no student-facing unlock or correction operation.
@@ -92,6 +95,26 @@ are automatically invented from shared credentials or previous certificate
 names. Previously issued PDFs remain available for the owning account, even
 without a profile, and their names and bytes are never rewritten. Existing
 overall and track certificate rules remain independent of the new workflow.
+
+## Private SOC workspaces
+
+Each authenticated student uses a separate workspace SQLite database for notes,
+IOCs, evidence-view history, incorrect-attempt counts, analyst display name and
+executive-report submission status. With the default configuration, these files
+are stored in `instance/soc_features_students/<username-sha256>.sqlite3`.
+A configured feature database such as `features.db` uses the adjacent
+`features_students` directory. Names use a stable SHA-256 digest of the trimmed,
+lowercase username, rather than placing usernames directly in filesystem paths.
+
+The original shared workspace database is preserved. Its records are not copied
+to students or assigned an owner automatically. Any legacy migration needs a
+separate ownership review. Back up the student workspace directory along with
+the main database to retain personal report status and investigation activity.
+Student resets clear only that student's workspace activity and CTF progress;
+other students' work and already issued PDFs are preserved.
+
+Legacy SOC routes require `logged_in` to be exactly true and a nonblank string
+username. A username or legacy session field alone does not grant access.
 
 ## Attempt limits
 

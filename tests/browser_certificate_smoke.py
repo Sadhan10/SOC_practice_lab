@@ -25,6 +25,7 @@ def run(executable=None, soffice=None, output_directory=None, eligibility_only=F
     from database import get_db
     from routes.final_soc_challenge import QUESTIONS
     from models import mark_completed
+    from level_config import get_all_cases
 
     class QuietHandler(WSGIRequestHandler):
         def log(self, *args, **kwargs):
@@ -50,7 +51,7 @@ def run(executable=None, soffice=None, output_directory=None, eligibility_only=F
                        ("analyst", generate_password_hash(secrets.token_urlsafe(24))))
             db.commit()
             mark_completed("analyst", "BF-2026-001")
-            original_progress = [tuple(row) for row in db.execute("SELECT * FROM progress ORDER BY id")]
+            original_progress = [tuple(row) for row in db.execute("SELECT * FROM progress WHERE username='analyst' ORDER BY id")]
             original_user = tuple(db.execute("SELECT * FROM users WHERE username='analyst'").fetchone())
         server = make_server("127.0.0.1", 0, app, request_handler=QuietHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -166,6 +167,20 @@ def run(executable=None, soffice=None, output_directory=None, eligibility_only=F
                     page.screenshot(path=str(output / "certificate-locked.png"), full_page=True)
                 result_path, _ = submit_assessment((0, 1, 2, 3, 5))
                 page.get_by_role("link", name="View / Generate Certificate").click()
+                expect(page.get_by_role("heading", name="Certificate Locked")).to_be_visible()
+                with app.app_context():
+                    for case_id in get_all_cases()[:-1]:
+                        mark_completed("certificate_a", case_id)
+                page.reload()
+                expect(page.get_by_role("heading", name="Certificate Locked")).to_be_visible()
+                with app.app_context():
+                    mark_completed("certificate_a", get_all_cases()[-1])
+                page.reload()
+                expect(page.get_by_role("heading", name="Certificate Locked")).to_be_visible()
+                page.goto(base + "/soc/report")
+                page.get_by_role("button", name="Submit Final Report", exact=True).click()
+                expect(page.locator("body")).to_contain_text("Final report submitted")
+                page.goto(base + "/soc/final/certificate")
                 assert page.locator('[name="student_name"]').count() == 0
                 expect(page.locator("body")).to_contain_text("Alice Certificate Student")
                 page.get_by_role("button", name="Preview Certificate Details").click()
@@ -196,7 +211,8 @@ def run(executable=None, soffice=None, output_directory=None, eligibility_only=F
                     with app.app_context():
                         db = get_db()
                         assert db.execute("SELECT COUNT(*) FROM soc_certificates").fetchone()[0] == 0
-                        assert [tuple(row) for row in db.execute("SELECT * FROM progress ORDER BY id")] == original_progress
+                        assert [tuple(row) for row in db.execute("SELECT * FROM progress WHERE username='analyst' ORDER BY id")] == original_progress
+                        assert db.execute("SELECT COUNT(*) FROM progress WHERE username='certificate_a' AND completed=1").fetchone()[0] == 15
                         assert tuple(db.execute("SELECT * FROM users WHERE username='analyst'").fetchone()) == original_user
                         profiles = {row["username"]: row["full_name"] for row in db.execute("SELECT * FROM student_profiles")}
                         assert profiles == {"certificate_a": "Alice Certificate Student", "certificate_b": "Bob Certificate Student"}
@@ -210,6 +226,7 @@ def run(executable=None, soffice=None, output_directory=None, eligibility_only=F
                         "optional_usn_registration": True, "registration_layout_widths": [1280, 390, 320],
                         "password_visibility_controls": True, "common_password_rejected": True,
                         "passing_score": 74, "below_70_locked": True,
+                        "all_cases_required": True, "personal_executive_report_required": True,
                         "passing_profile_name_preview": True, "account_isolation": True,
                         "eligibility_persists_after_relogin": True, "pdf_conversion_calls": 0,
                         "certificate_records_created": 0,
@@ -246,7 +263,8 @@ def run(executable=None, soffice=None, output_directory=None, eligibility_only=F
                 assert download("browser-repeat.pdf") == first
                 with app.app_context():
                     db = get_db()
-                    assert [tuple(row) for row in db.execute("SELECT * FROM progress ORDER BY id")] == original_progress
+                    assert [tuple(row) for row in db.execute("SELECT * FROM progress WHERE username='analyst' ORDER BY id")] == original_progress
+                    assert db.execute("SELECT COUNT(*) FROM progress WHERE username='certificate_a' AND completed=1").fetchone()[0] == 15
                     assert tuple(db.execute("SELECT * FROM users WHERE username='analyst'").fetchone()) == original_user
                     assert db.execute("SELECT name_locked FROM student_profiles WHERE username='certificate_a'").fetchone()[0] == 1
                 assert not errors, errors

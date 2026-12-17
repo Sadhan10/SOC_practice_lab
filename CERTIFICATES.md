@@ -1,7 +1,9 @@
 # Phase 14: personalized final SOC certificates
 
-Open `/soc/final/certificate` after passing the independent Final SOC Assessment
-with at least 70/100. The page reads `final_soc_attempts`, selects the highest
+Open `/soc/final/certificate` after completing all 15 CTF cases, submitting your
+own executive incident report at `/soc/report`, and passing the Final SOC
+Assessment with at least 70/100 and 70 percent. All three requirements are
+checked for the signed-in student. The page reads `final_soc_attempts`, selects the highest
 qualifying saved score, reads the registered student profile's full name, and previews the name, course and
 verified score. Confirming that preview assigns a unique ID and UTC issue date
 and saves the PDF, its SHA-256 digest and source attempt ID in `soc_certificates`
@@ -16,8 +18,13 @@ profile can download existing PDFs but cannot issue new ones. See
 The app factory initializes the new table without changing existing records.
 CSRF protection applies to preview and issuance. All routes require a signed-in
 username, and certificate reads and downloads are scoped to that username.
-The server rechecks the previewed attempt before and after conversion. A unique
-database constraint allows only one certificate per account and course.
+The server rechecks case completion, the student's report and the exact
+previewed attempt before and after conversion. A reset or revoked eligibility
+during conversion prevents new issuance. The main database and workspace
+database remain separate, so these checks are not one atomic transaction
+across both files. A unique database constraint allows only one certificate
+per account and course. Previously issued PDFs remain downloadable even if
+progress or report status is reset later.
 
 The existing `/soc/certificate` overall certificate and
 `/soc/certificate/<level_name>` track certificates retain their original rules.
